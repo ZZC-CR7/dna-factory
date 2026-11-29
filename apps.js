@@ -26,11 +26,15 @@
   const guide = window.createProcessGuide(byId("processGuide"), previewAt);
   const range = byId("inspectRange");
   const pauseButton = byId("pauseProcess");
+  const cutawayButton = byId("cutawayButton");
+  let cutaway = false;
   let batchCount = 0;
   let batch, view, runner = 0, demoTimer = 0, automatic = false;
   let active = 0, inspected = 0, progress = 0, running = false, wide = true;
   let paused = false, transferring = false, previewFraction = null;
   let duration = 0, startedAt = 0;
+  let previewFrame = 0, previewPlaying = false;
+  let choosingCup = false, sentCup = false;
 
   function freshBatch() {
     return { id: "PF-" + String(++batchCount).padStart(3, "0"), variant: "cyan", model: "bright",
@@ -55,6 +59,10 @@
   function isQualified() { return batch.purity !== null && batch.purity >= 90; }
 
   function detail(i) {
+    if (i === 2 && choosingCup) return group("选择一杯送往质检台",
+      '<button class="choice cup-choice" type="button" data-cup="product"><strong>A 杯</strong><small>订单色圆点为主</small></button>' +
+      '<button class="choice cup-choice" type="button" data-cup="waste"><strong>B 杯</strong><small>灰紫色方粒为主</small></button>') +
+      '<p id="cupHint" class="control-note" role="status">可直接点设备旁的杯签，也可在这里选择。请找出含目标蛋白的组分。</p>';
     if (i === 0) return group("订单颜色", option("variant","cyan","青色","观察青色通道") + option("variant","amber","琥珀色","观察琥珀色通道")) +
       group("预设候选模型", option("model","bright","高亮型","信号较强，背景较高") + option("model","clean","低背景型","信号适中，背景较低"));
     if (i === 1) return readout("投产订单", batchTag()) + readout("候选模型", models[batch.model]) +
@@ -72,7 +80,7 @@
     const work = active === 3 ? (batch.measured ? .8 + (transferring ? .2 * value : 0) : value * .8) : value;
     const fraction = active === 5 ? 1 : (active + work) / stations.length;
     byId("progressFill").style.width = (100 * fraction) + "%";
-    const label = active === 5 ? "5 / 5 · 已交付" : (active + 1) + " / 5 · " + (paused ? "已暂停" : running ? Math.round(100 * work) + "%" : active === 3 && batch.measured ? "待判读" : "待操作");
+    const label = active === 5 ? "5 / 5 · 已交付" : (active + 1) + " / 5 · " + (choosingCup ? "待选杯" : paused ? "已暂停" : running ? Math.round(100 * work) + "%" : active === 3 && batch.measured ? "待判读" : "待操作");
     if (byId("progressLabel").textContent !== label) text("progressLabel", label);
   }
   function machineProgress() {
@@ -89,7 +97,9 @@
     const percent = String(Math.round(100 * viewedProgress));
     if (range.value !== percent) range.value = percent;
     range.disabled = running;
-    pauseButton.hidden = !running;
+    pauseButton.hidden = !running || choosingCup;
+    byId("playPreview").hidden = running;
+    text("playPreview", previewPlaying ? "暂停预览" : "播放本机工序");
     text("pauseProcess", paused ? "继续运行" : "暂停观察");
     text("inspectLabel", running ? "设备工序进度" : previewing ? "单机预览 · 拖动查看" : "拖动预览本机工序");
   }
@@ -107,6 +117,9 @@
   }
   function paintControls() {
     syncNav();
+    cutawayButton.hidden = wide || inspected < 1 || inspected > 3 || !view.setCutaway;
+    cutawayButton.setAttribute("aria-pressed",String(cutaway));
+    text("cutawayButton", cutaway ? "还原外壳" : "透视外壳");
     text("batchLabel", batchTag());
     text("stationTitle", stations[inspected][0]);
     text("stationDescription", stations[inspected][1]);
@@ -118,12 +131,19 @@
     action.disabled = running;
     action.textContent = active === 5 ? "查看批次交付记录" : running ? "设备运行中…" : atStation ? stations[active][2] : "返回当前生产工位";
     if (atStation && active === 3 && batch.measured && !running) action.textContent = "提交质检决定";
+    if (choosingCup) {
+      action.textContent = atStation ? "请先选择送检杯" : "返回分离台选杯";
+      action.disabled = atStation;
+    }
+    view.setCupSelection?.(choosingCup && atStation ? selectCupManually : null);
     demo.textContent = automatic ? "接管演示" : "自动演示";
     demo.setAttribute("aria-pressed", String(automatic));
     refreshMeter(progress);
     showProcess();
   }
   function focusStation(i) {
+    if (inspected !== i) { cutaway = false; view.setCutaway?.(false); }
+    stopPreview();
     previewFraction = null;
     syncView();
     inspected = i;
@@ -169,6 +189,9 @@
   try { view = window.createFactoryView(host, visit); }
   catch (error) { console.warn("3D 视野不可用", error); view = useMap(); }
   function setHome() {
+    cutaway = false;
+    view.setCutaway?.(false);
+    stopPreview();
     previewFraction = null;
     syncView();
     wide = true; inspected = Math.min(4, active);
@@ -177,6 +200,7 @@
   function reset() {
     stopDemo();
     cancelAnimationFrame(runner);
+    choosingCup = sentCup = false;
     batch = freshBatch(); active = 0; progress = 0; running = false; paused = false; transferring = false;
     report.hidden = true; report.replaceChildren();
     setHome();
@@ -229,6 +253,7 @@
     }
   }
   function startStation() {
+    if (choosingCup && inspected !== active) { focusStation(active); return; }
     if (running || active >= 5) return;
     if (inspected !== active) { focusStation(active); return; }
     if (active === 3 && batch.measured) {
@@ -240,6 +265,7 @@
       transferring = true;
     }
     running = true;
+    sentCup = false;
     paused = false;
     progress = 0;
     focusStation(active);
@@ -252,6 +278,15 @@
   function tick(now) {
     if (!running || paused) return;
     progress = Math.min(1, Math.max(0, (now - startedAt) / duration));
+    if (active === 2 && !sentCup && progress >= .748) {
+      progress = .748;
+      choosingCup = true;
+      paused = true;
+      focusStation(2);
+      status.textContent = "分流已完成。请选出目标样品，送往光学质检台。";
+      if (automatic) demoTimer = setTimeout(() => selectCup("product"), 2000);
+      return;
+    }
     syncView();
     refreshMeter(progress);
     showProcess();
@@ -262,6 +297,22 @@
     paused = false;
     startedAt = performance.now() - progress * duration;
     runner = requestAnimationFrame(tick);
+  }
+  function selectCup(cup) {
+    if (!choosingCup) return;
+    if (cup !== "product") {
+      text("cupHint", "B 杯以灰紫方粒为主，收集的是分出的杂质。再看 A 杯里的订单色圆点。");
+      return;
+    }
+    sentCup = true;
+    choosingCup = false;
+    status.textContent = "A 杯已送检。质检台将核对荧光通道与纯度记录。";
+    resumeProcess();
+    paintControls();
+  }
+  function selectCupManually(cup) {
+    stopDemo();
+    selectCup(cup);
   }
   function scheduleDemo() {
     clearTimeout(demoTimer);
@@ -278,9 +329,12 @@
     return b;
   }));
   control.addEventListener("click", event => {
+    const cup = event.target.closest("[data-cup]");
+    if (cup) { selectCupManually(cup.dataset.cup); return; }
     const b = event.target.closest("button[data-field]");
     if (!b || running || inspected !== active) return;
     stopDemo();
+    stopPreview();
     batch[b.dataset.field] = b.dataset.value;
     previewFraction = null;
     syncView();
@@ -303,24 +357,53 @@
     } else startStation();
   });
   byId("overviewButton").addEventListener("click", () => { stopDemo(); setHome(); });
+  cutawayButton.addEventListener("click", () => {
+    cutaway = !cutaway;
+    view.setCutaway(cutaway);
+    cutawayButton.setAttribute("aria-pressed", String(cutaway));
+    text("cutawayButton", cutaway ? "还原外壳" : "透视外壳");
+  });
   byId("resetButton").addEventListener("click", reset);
-  function previewAt(fraction) {
-    if (running) return;
-    stopDemo();
+  function drawPreview(fraction) {
     previewFraction = Math.max(0, Math.min(1, fraction));
     if (wide) {
       wide = false;
       view.setStation(inspected);
       text("viewLabel", stationNames[inspected] + " · 近景");
+      cutawayButton.hidden = inspected < 1 || inspected > 3 || !view.setCutaway;
     }
-    view.setProcess(inspected, previewFraction, batch.variant, batch.model, false, batch.separator, false);
+    view.setProcess(inspected, previewFraction, batch.variant, batch.model, false, batch.separator, inspected < 3);
     showProcess();
   }
+  function stopPreview() {
+    cancelAnimationFrame(previewFrame);
+    previewPlaying = false;
+  }
+  function previewAt(fraction) {
+    if (running) return;
+    stopDemo(); stopPreview(); drawPreview(fraction);
+  }
+  byId("playPreview").addEventListener("click", () => {
+    if (running) return;
+    stopDemo();
+    if (previewPlaying) { stopPreview(); showProcess(); return; }
+    previewPlaying = true;
+    const initial = previewFraction !== null && previewFraction < 1 ? previewFraction : 0;
+    const length = stations[inspected][3];
+    const start = performance.now() - initial * length;
+    function play(now) {
+      const at = Math.min(1, Math.max(0, (now - start) / length));
+      if (at === 1) previewPlaying = false;
+      drawPreview(at);
+      if (previewPlaying) previewFrame = requestAnimationFrame(play);
+    }
+    previewFrame = requestAnimationFrame(play);
+  });
   range.addEventListener("input", () => previewAt(Number(range.value) / 100));
   pauseButton.addEventListener("click", () => {
     if (!running) return;
     stopDemo();
-    if (paused) resumeProcess();
+    if (paused && !choosingCup) resumeProcess();
     else { cancelAnimationFrame(runner); paused = true; }
     if (inspected !== active) focusStation(active);
     refreshMeter(progress);
@@ -330,6 +413,7 @@
     if (automatic) { stopDemo(); status.textContent = running ? "已接管，当前设备完成后可继续手动操作。" : "已接管，可手动操作当前工位。"; return; }
     if (active === 5) reset();
     automatic = true;
+    if (choosingCup) { focusStation(active); demoTimer = setTimeout(() => selectCup("product"), 1200); return; }
     if (paused) resumeProcess();
     focusStation(active);
     if (!running) scheduleDemo();

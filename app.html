@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#0b1822">
   <title>AI 蛋白质工厂 · 互动分子实验室</title>
   <meta name="description" content="在三维教学车间定制一批荧光示踪蛋白，操作设计、生产、分离、质检与交付工位。">
-  <link rel="stylesheet" href="apps.css?v=process-2">
-  <link rel="stylesheet" href="factory-guide.css?v=process-2">
+  <link rel="stylesheet" href="apps.css?v=observation-3">
+  <link rel="stylesheet" href="factory-guide.css?v=observation-3">
   <script defer src="three.min.js"></script>
   <script defer src="factory-machines.js?v=process-2"></script>
-  <script defer src="factory-view.js?v=process-2"></script>
-  <script defer src="factory-guide.js?v=process-2"></script>
-  <script defer src="apps.js?v=process-2"></script>
+  <script defer src="factory-view.js?v=observation-3"></script>
+  <script defer src="factory-guide.js?v=observation-3"></script>
+  <script defer src="apps.js?v=observation-3"></script>
 </head>
 <body>
   <a class="skip-link" href="#stationTitle">跳至工位操作</a>
@@ -45,6 +45,7 @@
           <h2><i class="view-icon" aria-hidden="true"></i> 三维产线</h2>
           <div class="view-actions">
             <span id="viewLabel">全厂视野</span>
+            <button id="cutawayButton" type="button" aria-pressed="false" hidden>透视外壳</button>
             <button id="overviewButton" type="button">查看全景</button>
           </div>
         </div>
@@ -55,6 +56,7 @@
         <div class="inspection-tools">
           <label for="inspectRange" id="inspectLabel">拖动预览本机工序</label>
           <input id="inspectRange" type="range" min="0" max="100" value="0" aria-labelledby="inspectLabel">
+          <button type="button" id="playPreview">播放本机工序</button>
           <button type="button" id="pauseProcess" hidden>暂停观察</button>
         </div>
         <div class="view-help">选择工位查看设备 <span aria-hidden="true">·</span> 拖动旋转 <span aria-hidden="true">·</span> 滚轮或双指缩放</div>

@@ -85,6 +85,145 @@
     return { place, hide() { marker.style.visibility = "hidden"; previous = null; } };
   }
 
+  // 两只杯子的按钮与杯体共用投影坐标，标签留出间距，便于在手机上点选。
+  function createCupPicker(T, layer, station) {
+    const overlay = document.createElement("div");
+    overlay.setAttribute("role", "group");
+    overlay.setAttribute("aria-label", "选择要送检的收集杯");
+    Object.assign(overlay.style, {position:"absolute", inset:"0", pointerEvents:"none"});
+    overlay.hidden = true;
+    layer.append(overlay);
+    let handler = null, firstOnLeft = true;
+    const cups = [
+      {key:"product", label:"A 杯", x:-.25},
+      {key:"waste", label:"B 杯", x:.61}
+    ].map(({key,label,x}) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.setAttribute("aria-label", "选择" + label);
+      Object.assign(button.style, {position:"absolute", top:"0", left:"0", width:"64px", height:"44px",
+        pointerEvents:"auto", cursor:"pointer", padding:"0", borderRadius:"9px", border:"1.5px solid #dbeaed",
+        color:"#fff", background:"#142e3b", boxShadow:"0 2px 7px #11243099", font:"650 15px/1 system-ui,sans-serif"});
+      button.addEventListener("click", () => handler?.(key));
+      const line = document.createElement("i"), dot = document.createElement("i");
+      Object.assign(line.style, {position:"absolute", top:"0", left:"0", height:"2px", transformOrigin:"0 50%", background:"#fff", boxShadow:"0 1px 2px #223748"});
+      Object.assign(dot.style, {position:"absolute", top:"0", left:"0", width:"8px", height:"8px", border:"2px solid white", boxSizing:"border-box", borderRadius:"50%", boxShadow:"0 0 0 1px #24333d"});
+      overlay.append(line, dot, button);
+      return {key, x, button, line, dot, point:new T.Vector3(), sx:0, sy:0};
+    });
+    function setHandler(next) {
+      handler = typeof next === "function" ? next : null;
+      if (!handler) overlay.hidden = true;
+    }
+    function position(camera, width, height, selected) {
+      if (!handler || selected !== 2) {
+        overlay.hidden = true;
+        return false;
+      }
+      for (const cup of cups) {
+        const p = cup.point.set(cup.x, .92, .98).applyMatrix4(station.matrixWorld).project(camera);
+        if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) {
+          overlay.hidden = true;
+          return false;
+        }
+        cup.sx = (.5 + p.x * .5) * width;
+        cup.sy = (.5 - p.y * .5) * height;
+      }
+      const [a,b] = cups;
+      if (Math.abs(a.sx-b.sx) > 18) firstOnLeft = a.sx < b.sx;
+      const half = 32, gap = 7;
+      const mid = clamp((a.sx + b.sx) / 2, 2*half + gap + 5, width - 2*half - gap - 5);
+      const top = clamp(Math.min(a.sy,b.sy) - 84, 5, height - 49);
+      for (const cup of cups) {
+        const left = (cup === a) === firstOnLeft;
+        const cx = left ? clamp(cup.sx - 20, half + 5, mid - half - gap)
+                        : clamp(cup.sx + 20, mid + half + gap, width - half - 5);
+        const dx = cx - cup.sx, dy = top + 44 - cup.sy;
+        cup.line.style.width = Math.hypot(dx, dy) + "px";
+        cup.line.style.transform = "translate("+cup.sx+"px,"+cup.sy+"px) rotate("+Math.atan2(dy,dx)+"rad)";
+        cup.dot.style.transform = "translate("+(cup.sx-4)+"px,"+(cup.sy-4)+"px)";
+        cup.button.style.transform = "translate("+Math.round(cx-half)+"px,"+Math.round(top)+"px)";
+      }
+      overlay.hidden = false;
+      return true;
+    }
+    function pickAt(x, y) {
+      if (!handler || overlay.hidden) return false;
+      const [a,b] = cups, da = Math.hypot(a.sx-x,a.sy-y), db = Math.hypot(b.sx-x,b.sy-y);
+      if (Math.min(da,db) > 19) return false;
+      handler(da < db ? a.key : b.key);
+      return true;
+    }
+    return {setHandler, position, pickAt};
+  }
+
+  // 设备外壳与杯沿等细件共用合并网格，只把观察区内的外壳三角面设为透明。
+  function createCutaway(T, stations) {
+    const masks = {
+      1: (x,y,z) => y > 1.03 && y < 3.02 && Math.hypot(x+.28,z+.06) < .87,
+      2: (x,y,z) => y > 1.10 && y < 3.06 && x > -.72 && x < 1.22 && Math.abs(z-.03) < .29,
+      3: (x,y,z) => y > 1.44 && y < 2.55 && Math.abs(x) > .68 && Math.abs(x) < 1.28 && Math.abs(z+.18) < .56
+    };
+    const cache = new Map();
+    let current = null;
+    function prepare(index) {
+      const parts = [];
+      for (const mesh of stations[index].children) {
+        const original = mesh.material;
+        if (!mesh.isMesh || mesh.isInstancedMesh || !(original?.isMeshStandardMaterial || original?.isMeshPhongMaterial)) continue;
+        const geometry = mesh.geometry, position = geometry.getAttribute("position"), indices = geometry.index?.array;
+        if (!indices) continue;
+        const opaque = [], shell = [];
+        for (let n=0; n<indices.length; n+=3) {
+          const a=indices[n], b=indices[n+1], c=indices[n+2];
+          const x=(position.getX(a)+position.getX(b)+position.getX(c))/3;
+          const y=(position.getY(a)+position.getY(b)+position.getY(c))/3;
+          const z=(position.getZ(a)+position.getZ(b)+position.getZ(c))/3;
+          (masks[index](x,y,z) ? shell : opaque).push(a,b,c);
+        }
+        if (!shell.length) continue;
+        const display = geometry.clone();
+        display.setIndex(opaque.concat(shell));
+        display.clearGroups();
+        if (opaque.length) display.addGroup(0,opaque.length,0);
+        display.addGroup(opaque.length,shell.length,1);
+        const ghost = original.clone();
+        ghost.transparent = true;
+        ghost.depthWrite = false;
+        ghost.opacity = original.transparent ? .045 : .15;
+        parts.push({mesh, geometry, original, display, ghost, materials:[original,ghost]});
+      }
+      cache.set(index, parts);
+      return parts;
+    }
+    function show(index) {
+      const next = Object.hasOwn(masks,index) ? index : null;
+      if (next === current) return;
+      if (current !== null) {
+        for (const item of cache.get(current)) {
+          item.mesh.geometry = item.geometry;
+          item.mesh.material = item.original;
+        }
+      }
+      current = next;
+      if (next !== null) {
+        for (const item of cache.get(next) || prepare(next)) {
+          item.mesh.geometry = item.display;
+          item.mesh.material = item.materials;
+        }
+      }
+    }
+    function dispose() {
+      show(null);
+      for (const parts of cache.values()) {
+        for (const part of parts) { part.ghost.dispose(); part.display.dispose(); }
+      }
+      cache.clear();
+    }
+    return {show,dispose};
+  }
+
   // 材质共用一张车间环境光贴图，抛光机身可以映出明亮的灯带。
   function lightingEnvironment(T, renderer) {
     const tile = document.createElement("canvas");
@@ -318,6 +457,8 @@
       return {btn,world:new T.Vector3(b.x,backRow ? 3.95 : .23,b.z+(backRow ? 0 : 1.66)),w:0,h:0};
     });
     const observationMarker = createObservationMarker(layer);
+    const cupPicker = createCupPicker(T, layer, machines.stations[2]);
+    const cutaway = createCutaway(T, machines.stations);
     let width=0,height=0,selected=-1,stage=-1,progress=0,variant="cyan",model="bright",returnToSeparator=false,frame=0,last=0,disposed=false;
     let separator = "fast", transfer = true;
     const automatic=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -338,10 +479,12 @@
     function autoDistance() { return selected<0 ? fitOverview() : clamp(Math.max(8.3,7.7/camera.aspect),8.3,24); }
     function setStation(i) {
       if(!Number.isInteger(i)||!bays[i])return;
+      if (selected !== i) cutaway.show(null);
       selected=i; aim.set(bays[i].x,1.60,bays[i].z);
       goalYaw=[-.36,.68,.17,-.68,.36][i];goalPitch=.43;goalDist=autoDistance();
     }
     function overview(){
+      cutaway.show(null);
       selected=-1;aim.set(0,.7,0);goalYaw=-.19;goalPitch=.65;goalDist=autoDistance();
     }
     function resize(){
@@ -404,6 +547,7 @@
       if(!pointers.size)canvas.style.cursor="grab";
       if(e.type!=="pointerup"||moved||pointers.size)return;
       const box=canvas.getBoundingClientRect();
+      if (selected===2 && cupPicker.pickAt(e.clientX-box.left,e.clientY-box.top)) return;
       point.set(2*(e.clientX-box.left)/box.width-1,1-2*(e.clientY-box.top)/box.height);
       ray.setFromCamera(point,camera);
       const hits=ray.intersectObjects(areas);
@@ -460,12 +604,16 @@
         traceMaterial.color.setHex(stage===0?0xd4eaff:variant==="amber"?0xffbb59:0x75e6d8).convertSRGBToLinear();
       }
       machines.update(stage,progress,progress * 10,variant,model,separator);
-      positionLabels(updateObservation());renderer.render(scene,camera);
+      const picking = cupPicker.position(camera,width,height,selected);
+      if (picking) observationMarker.hide();
+      positionLabels(picking || updateObservation());renderer.render(scene,camera);
     }
     frame=requestAnimationFrame(draw);
     function dispose(){
       if(disposed)return;
       disposed=true;cancelAnimationFrame(frame);observer.disconnect();
+      cutaway.dispose();
+      cupPicker.setHandler(null);
       canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);
       canvas.removeEventListener("pointerup",end);canvas.removeEventListener("pointercancel",end);
       canvas.removeEventListener("wheel",wheel);
@@ -475,6 +623,7 @@
       geometries.forEach(g=>g.dispose());textures.forEach(t=>t.dispose());sun.shadow.map?.dispose();environment?.dispose();
       renderer.dispose();canvas.remove();layer.remove();
     }
-    return {setStation,overview,setProcess,dispose};
+    function setCutaway(enabled) { if (!disposed) cutaway.show(enabled ? selected : null); }
+    return {setStation,overview,setProcess,setCupSelection:cupPicker.setHandler,setCutaway,dispose};
   };
 })();

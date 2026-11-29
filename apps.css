@@ -60,6 +60,11 @@ button:disabled { cursor: default; }
 .demo-button[aria-pressed="true"]::before { width: 8px; height: 10px; border: 0; border-inline: 3px solid var(--mint); }
 .mode-actions .reset-button { color: var(--muted); background: transparent; }
 .mode-actions button:hover, #overviewButton:hover { border-color: var(--mint); color: var(--mint); }
+#cutawayButton { min-height:34px; padding:5px 10px; border:1px solid #49656b; border-radius:8px; background:#163038; color:#d9efea; font-size:14px; }
+#cutawayButton[aria-pressed="true"] { background:#244941; border-color:#8fdbbf; }
+@media(max-width:520px) {
+  .panel-bar:has(#cutawayButton:not([hidden])) #viewLabel { display:none; }
+}
 .console-layout { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(330px, 1fr); align-items: stretch; gap: clamp(12px, 1.25vw, 22px); }
 .line-panel, .control-panel, .report { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); min-width: 0; }
 .line-panel { display: flex; flex-direction: column; overflow: hidden; }

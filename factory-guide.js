@@ -5,7 +5,7 @@
   const phases = [
     [
       ["显示模型", "候选蛋白的折叠构型", s => "设计台转出" + modelName(s) + "的示意构型。两种预设候选对应不同的信号和背景表现。"],
-      ["比较信号", "对照目标信号与背景", s => s.model === "clean" ? "低背景型突出目标与背景的区别，其目标信号也较温和。订单颜色指定观察通道。" : "高亮型的目标信号较强，同时也有较高背景。订单颜色指定观察通道。"],
+      ["比较信号", "对照目标信号与背景", s => s.model === "clean" ? "低背景型的背景较弱，目标信号较温和。订单颜色指定观察通道，纯度另行记录。" : "高亮型在模型中产生较强荧光，也有较高背景。订单颜色指定观察通道，纯度另行记录。"],
       ["签发工单", "设计选择随工单传递", s => "将" + colorName(s) + "通道和" + modelName(s) + "写入工单，沿线移动的蓝白亮点表示工单发往反应器。"]
     ],
     [
@@ -44,11 +44,24 @@
     excite: ["激发光", "紫色入射线"],
     emission: ["样品荧光", "订单色出射线"],
     ref: ["参比光路", "白线"],
-    corner: ["当前观察工位", "浅色角标"],
+    pointer: ["当前观察部件", "白色引线与圆环"],
     order: ["设计工单", "沿线蓝白亮点"],
     transfer: ["批次转运", "沿线订单色亮点"]
   };
-  const keysByStation = [["target","corner","order"],["cell","target","transfer"],["target","impurity","transfer"],["ref","excite","emission"],["target","corner","transfer"]];
+  const keysByStation = [["target","order"],["cell","target","transfer"],["target","impurity","transfer"],["ref","excite","emission"],["target","transfer"]];
+  const detailNames = ["", "反应罐剖面", "分离柱与收集杯", "检测光路与信号"];
+
+  function legendItems(station, variant, withPointer) {
+    const keys = withPointer ? [...keysByStation[station], "pointer"] : keysByStation[station];
+    return keys.map(key => {
+      const [name, style] = graphics[key];
+      const li = document.createElement("li"), symbol = document.createElement("i");
+      symbol.className = "pg-mark pg-mark-" + key; symbol.setAttribute("aria-hidden", "true");
+      const mark = key === "target" ? colorName({variant})+"圆点" : key === "emission" ? colorName({variant})+"出射线" : style;
+      li.append(symbol, document.createTextNode(mark + " · " + name));
+      return li;
+    });
+  }
 
   // 放大视图只画动作原理。粒子位置由进度决定，暂停、倒拖都能准确还原。
   function diagram(canvas, station, p, variant, model, separator) {
@@ -56,11 +69,12 @@
     if (!c) return;
     const width = 208, height = 76;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+    const pixels = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    if (canvas.width !== pixels) {
+      canvas.width = pixels;
+      canvas.height = Math.max(1,Math.round(height * pixels / width));
     }
-    c.setTransform(dpr,0,0,dpr,0,0);
+    c.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
     c.clearRect(0,0,width,height);
     const target = variant === "amber" ? "#ffbe70" : "#5bd9cf";
     const grey = "#b3a2bc", cell = "#e5eeeb", frame = "#728e99", line = "#9fbbc3";
@@ -72,7 +86,8 @@
     function rect(x,y,w,h,color) { c.fillStyle=color; c.fillRect(x,y,w,h); }
     function dot(x,y,r,color) { c.fillStyle=color; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill(); }
     function label(x,y,content,color=line) {
-      c.font='12px "Microsoft YaHei",system-ui,sans-serif'; c.fillStyle=color; c.fillText(content,x,y);
+      const fontSize = Math.max(7,Math.min(12,16*width/Math.max(width,canvas.clientWidth)));
+      c.font=fontSize+'px "Microsoft YaHei",system-ui,sans-serif'; c.fillStyle=color; c.fillText(content,x,y);
     }
 
     if (station === 1) {
@@ -91,8 +106,9 @@
         if ((i+.5)/8 <= q(.50,.73)) dot(0,0,2.2,target);
         c.restore();
       }
+      const sweep=Math.cos(q(.25,.75)*Math.PI*8);
       poly([[77,7],[77,32]],frame,2);
-      poly([[65,29],[77,32],[89,29]],frame,3);
+      poly([[77-12*sweep,29],[77,32],[77+12*sweep,35]],line,2.5);
       c.restore();
       c.strokeStyle=frame; c.lineWidth=1.5; c.beginPath(); c.roundRect(14,8,127,62,10);c.stroke();
       poly([[141,49],[163,49],[175,38],[199,38]],frame,2);
@@ -101,7 +117,7 @@
       }
       label(151,64,"出料");
     } else if (station === 2) {
-      const sep=q(.24,.51), split=q(.51,.80), slide=q(0,.25), endX=37+slide*56+split*39;
+      const sep=q(.25,.50), split=q(.50,.75), slide=q(0,.25);
       c.fillStyle="#1d3441"; c.fillRect(15,19,107,35);
       c.strokeStyle=frame;c.lineWidth=1.5;c.strokeRect(15,19,107,35);
       poly([[122,33],[132,33],[148,15],[171,15]],frame,1.5);
@@ -109,14 +125,22 @@
       for(const [y,col] of [[15,target],[59,grey]]) {
         poly([[171,y-9],[171,y+9],[197,y+9],[197,y-9]],col);
       }
-      for (let i=0;i<6;i++) {
-        const x=endX-((5-i)%3)*5 + split*44, d=(i%2)*4;
-        dot(x,34+d-5*sep-16*split,2.7,target);
-        const residual = i < (separator === "fine" ? 1 : 3);
-        const y=35+d+6*sep + split*(residual ? -26 : 15);
-        rect(x-1,y-1,4,4,grey);
+      const pathY = (x, upper) => {
+        const from = upper ? 33 : 43, to = upper ? 15 : 60;
+        return from + (to-from)*Math.max(0,Math.min(1,(x-132)/16));
+      };
+      for (let i=0;i<8;i++) {
+        const offset=(i%4)*4.4, row=(i%2)*2.8;
+        const startX=22+slide*50+sep*32-offset;
+        const x=startX+(180+(i%4)*3.8-startX)*split;
+        const orderY=split>0 ? pathY(x,true) : 37-4*sep;
+        dot(x,orderY+row-1.5,2.3,target);
+        const residual=i<(separator==="fine"?1:3);
+        const lagX=startX-13*sep+(186+(i%4)*1.8-(startX-13*sep))*split;
+        const wasteY = split>0 ? pathY(lagX,residual) : 37+(residual?-4:6)*sep;
+        rect(lagX-1.6,wasteY+row,3.3,3.3,grey);
       }
-      label(17,72,"分离柱");label(145,39,"目标杯",target);
+      label(17,72,"分离柱");label(174,39,"A 杯",target);label(146,72,"B 杯",grey);
     } else if (station === 3) {
       // 参比、激发和接收光以位置和颜色共同编码。
       const centerX=73, centerY=45;
@@ -127,6 +151,11 @@
       if(p>=.25)dot(vialX,centerY,3.2,target);
       poly([[centerX,39],[centerX,15],[94,15]],p>=.50?target:frame,p>=.50?3:1);
       rect(94,10,10,10,"#99abb1");
+      if (p>=.50 && p<.75) {
+        const streak=(p-.5)*20%1;
+        dot(21+44*streak,45,1.9,"#eadbff");
+        dot(centerX,37-20*streak,1.65,target);
+      }
       label(8,70,p<.25?"空白参比":"光源");label(108,18,"检测器");
       const baseline=59, gain=model==="clean"?16:29, bg=model==="clean"?2:6, scan=q(.50,.77);
       poly([[135,28],[135,baseline],[199,baseline]],frame,1);
@@ -148,16 +177,91 @@
     root.className="pg-guide";root.setAttribute("aria-label","设备工序解说");
     root.innerHTML = '<div class="pg-trail"><ol aria-label="本工位动作顺序"></ol></div>' +
       '<div class="pg-reading"><div class="pg-caption" aria-live="polite" aria-atomic="true"><div class="pg-capline"><span class="pg-mode"></span><h3></h3></div><p></p></div>' +
-      '<figure class="pg-detail"><canvas aria-hidden="true"></canvas><figcaption></figcaption></figure></div>' +
+      '<button class="pg-detail" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><span class="pg-detail-foot"><b></b><span>放大观察 ↗</span></span></button></div>' +
       '<ul class="pg-keys" aria-label="当前画面图例"></ul>';
     host.replaceChildren(root);
     const trail=root.querySelector("ol"), heading=root.querySelector("h3"), summary=root.querySelector("p");
-    const mode=root.querySelector(".pg-mode"), figure=root.querySelector("figure"), canvas=root.querySelector("canvas");
-    const caption=root.querySelector("figcaption"), keyList=root.querySelector(".pg-keys");
+    const mode=root.querySelector(".pg-mode"), figure=root.querySelector(".pg-detail"), canvas=root.querySelector("canvas");
+    const caption=root.querySelector(".pg-detail-foot b"), keyList=root.querySelector(".pg-keys");
     let lastStation=-1, lastCaption="", lastLegend="", lastDrawing="";
+    let latest = null;
     const fillText = (el, value) => { if(el.textContent !== value) el.textContent = value; };
+    const lens = document.createElement("dialog");
+    lens.className = "pg-lens";
+    lens.setAttribute("aria-labelledby", "pg-lens-title");
+    lens.innerHTML = '<div class="pg-lens-top"><div><span>工序独立回看</span><h2 id="pg-lens-title"></h2></div><button class="pg-close" type="button" autofocus aria-label="关闭放大观察">关闭 ×</button></div>' +
+      '<div class="pg-lens-plot"><canvas aria-hidden="true"></canvas></div><ol class="pg-lens-trail" aria-label="选择查看的阶段"></ol>' +
+      '<div class="pg-lens-reading" aria-live="polite"><h3></h3><p></p></div><ul class="pg-keys" aria-label="放大图例"></ul>' +
+      '<div class="pg-lens-controls"><button type="button" class="pg-lens-play">播放</button>' +
+      '<label>回看进度<input type="range" min="0" max="100" value="0"></label></div>';
+    root.append(lens);
+    const plot = lens.querySelector("canvas"), slider = lens.querySelector("input");
+    const lensTrail = lens.querySelector("ol"), playback = lens.querySelector(".pg-lens-play");
+    let snapshot = null, cursor = 0, playing = false, animation = 0;
+    function stopLens() {
+      cancelAnimationFrame(animation); playing=false; playback.textContent="播放";
+    }
+    function drawLens() {
+      if (!lens.open || !snapshot) return;
+      const s=snapshot, steps=phases[s.station], idx=Math.min(steps.length-1,Math.floor(cursor*steps.length));
+      const [,title,explain]=steps[idx];
+      for (let i=0; i<lensTrail.children.length; i++) {
+        const button=lensTrail.children[i].firstChild;
+        if(i===idx)button.setAttribute("aria-current","step");else button.removeAttribute("aria-current");
+      }
+      fillText(lens.querySelector("h3"), title);
+      fillText(lens.querySelector(".pg-lens-reading p"), typeof explain==="function"?explain(s):explain);
+      slider.value=String(Math.round(cursor*100));
+      slider.setAttribute("aria-valuetext",steps[idx][0]+"，"+slider.value+"%");
+      diagram(plot,s.station,cursor,s.variant,s.model,s.separator);
+    }
+    figure.addEventListener("click", () => {
+      if (!latest || !detailNames[latest.station]) return;
+      snapshot={...latest, phase:"preview"};
+      cursor=Math.min(1,Math.max(0,Number(latest.progress)||0));
+      const steps=phases[snapshot.station];
+      lens.dataset.variant=snapshot.variant;
+      lens.querySelector("h2").textContent=detailNames[snapshot.station];
+      lens.querySelector(".pg-keys").replaceChildren(...legendItems(snapshot.station,snapshot.variant,false));
+      lensTrail.replaceChildren(...steps.map(([stage],i)=>{
+        const li=document.createElement("li"), button=document.createElement("button");
+        button.type="button";button.textContent=stage;
+        button.addEventListener("click",()=>{stopLens();cursor=(i+.5)/steps.length;drawLens();});
+        li.append(button);return li;
+      }));
+      lens.showModal();
+      drawLens();
+    });
+    playback.addEventListener("click",()=>{
+      if(playing){stopLens();return;}
+      if(cursor>=1)cursor=0;
+      playing=true;playback.textContent="暂停";
+      const length=12000, start=performance.now()-cursor*length;
+      function advance(now){
+        cursor=Math.max(0,Math.min(1,(now-start)/length));
+        drawLens();
+        if(cursor<1 && playing)animation=requestAnimationFrame(advance);else stopLens();
+      }
+      animation=requestAnimationFrame(advance);
+    });
+    slider.addEventListener("input",()=>{stopLens();cursor=Number(slider.value)/100;drawLens();});
+    lens.querySelector(".pg-close").addEventListener("click",()=>lens.close());
+    lens.addEventListener("close",()=>{
+      stopLens();snapshot=null;
+      const restore=figure.hidden?document.getElementById("stationTitle"):figure;
+      restore?.focus({preventScroll:true});
+    });
+    const resizeDiagram = new ResizeObserver(entries=>{
+      if(lens.open && entries.some(e=>e.target===plot && e.contentRect.width>0))drawLens();
+      if(entries.some(e=>e.target===canvas && e.contentRect.width>0) && latest && !figure.hidden){
+        diagram(canvas,latest.station,latest.progress,latest.variant,latest.model,latest.separator);
+      }
+    });
+    resizeDiagram.observe(canvas);
+    resizeDiagram.observe(plot);
     function update(s) {
       if (!Number.isInteger(s.station) || !phases[s.station]) return;
+      latest=s;
       const station=s.station, steps=phases[station];
       const p=Math.min(1, Math.max(0, Number(s.progress) || 0));
       const idx=Math.min(steps.length-1,Math.floor(p*steps.length));
@@ -176,7 +280,10 @@
             return li;
           }));
           figure.hidden=!(station>=1 && station<=3);
-          if(!figure.hidden)caption.textContent=["","反应罐剖面","组分去向","光路与信号"][station];
+          if(!figure.hidden){
+            caption.textContent=detailNames[station];
+            figure.setAttribute("aria-label","放大观察"+detailNames[station]);
+          }
           lastStation=station;
         }
         [...trail.children].forEach((li,i)=>{
@@ -193,13 +300,7 @@
       const legendKey=station+"/"+s.variant;
       if(legendKey!==lastLegend) {
         root.dataset.variant=s.variant==="amber"?"amber":"cyan";
-        keyList.replaceChildren(...keysByStation[station].map(key=>{
-          const [name,style]=graphics[key], li=document.createElement("li");
-          const symbol=document.createElement("i");symbol.className="pg-mark pg-mark-"+key;symbol.setAttribute("aria-hidden","true");
-          const label=document.createElement("span");
-          label.textContent=(key==="target"?colorName(s)+"圆点":key==="emission"?colorName(s)+"出射线":style)+" · "+name;
-          li.append(symbol,label);return li;
-        }));
+        keyList.replaceChildren(...legendItems(station,s.variant,true));
         lastLegend=legendKey;
       }
       if(!figure.hidden) {
