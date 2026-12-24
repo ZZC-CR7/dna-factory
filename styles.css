@@ -51,6 +51,12 @@ button { touch-action: manipulation; }
 .reference-link span { margin-left: 4px; color: var(--cyan); }
 .icon-button { height: 33px; width: 36px; border: 1px solid var(--line-strong); border-radius: 8px; color: #b7c6d1; background: rgba(255,255,255,.025); cursor: pointer; font-size: 20px; line-height: 1; transition: .2s; }
 .icon-button:hover { border-color: var(--cyan); color: var(--cyan); transform: rotate(-25deg); }
+.live-explainer-master-toggle { position: relative; display: grid; place-items: center; font-family: inherit; font-size: 14px; font-weight: 650; }
+.live-explainer-master-toggle:hover { transform: none; }
+.live-explainer-master-toggle i { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(145,208,174,.65); }
+.live-explainer-master-toggle.is-off { color: #71808b; }
+.live-explainer-master-toggle.is-off i { background: #687580; box-shadow: none; }
+.live-explainer-master-toggle[aria-pressed="true"] { border-color: rgba(145,208,174,.32); }
 
 .workspace { display: none; grid-template-columns: 258px minmax(540px, 1fr) 300px; gap: 25px; padding: 28px 0 24px; flex: 1; transition: grid-template-columns .6s ease, gap .6s ease; }
 body.in-lab .workspace { display: grid; }
@@ -433,6 +439,7 @@ body.in-lab .home-screen { display: none; }
   .app-link { display: inline-flex !important; font-size: 9px; }
   .top-actions { gap: 6px; }
   .icon-button { height: 30px; width: 32px; font-size: 17px; }
+  .live-explainer-master-toggle { font-size: 14px; }
   .hero-stage { min-height: 430px; height: 56vh; }
   .hero-copy h1 { font-size: 28px; }
   .hero-copy { top: 40%; }

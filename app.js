@@ -113,6 +113,7 @@
     uncoil: 1,
     motion: null,
     explainerPlacement: null,
+    liveExplainerEnabled: true,
     camera: { x: 500, y: 280, zoom: 1 },
     cameraTarget: { x: 500, y: 280, zoom: 1 },
     lastFrame: 0,
@@ -444,7 +445,7 @@
     $("#liveExplainTool").textContent = `${originLabel} · ${stepToolNames[key] || "分子工具"}`;
     $("#liveExplainText").textContent = spec.caption;
     const explainer = $("#liveExplainer");
-    explainer.hidden = false;
+    explainer.hidden = !state.liveExplainerEnabled;
     explainer.dataset.position = "below";
     explainer.classList.remove("is-updating");
     void explainer.offsetWidth;
@@ -453,7 +454,7 @@
     $("#motionProgress").hidden = false;
     $("#motionFill").style.width = "0%";
     $("#showLiveExplainer").hidden = true;
-    $("#showLiveExplainer").setAttribute("aria-expanded", "true");
+    $("#showLiveExplainer").setAttribute("aria-expanded", String(state.liveExplainerEnabled));
     setOutcome("动态演示",spec.title,spec.caption,spec.title);
     if (key === "fork") { p.opened = true; p.forkProgress = 0; }
     if (key === "copy") { p.copied = true; p.copyProgress = 0; }
@@ -1651,15 +1652,43 @@
   $("#primaryAction").addEventListener("click", () => { AudioFX.click(); advanceAction(); });
   $("#dismissLiveExplainer").addEventListener("click", () => {
     $("#liveExplainer").hidden = true;
-    $("#showLiveExplainer").hidden = false;
+    $("#showLiveExplainer").hidden = !state.liveExplainerEnabled;
     $("#showLiveExplainer").setAttribute("aria-expanded", "false");
   });
   $("#showLiveExplainer").addEventListener("click", () => {
+    if (!state.liveExplainerEnabled) return;
     $("#showLiveExplainer").hidden = true;
     $("#liveExplainer").hidden = false;
     $("#showLiveExplainer").setAttribute("aria-expanded", "true");
     state.explainerPlacement = null;
     positionLiveExplainer();
+  });
+  function updateLiveExplainerMasterToggle() {
+    const button = $("#liveExplainerMasterToggle");
+    const enabled = state.liveExplainerEnabled;
+    const label = enabled ? "关闭全部实时解说" : "开启全部实时解说";
+    button.setAttribute("aria-pressed", String(enabled));
+    button.setAttribute("aria-label", "全部实时解说");
+    button.title = label;
+    button.classList.toggle("is-off", !enabled);
+  }
+  $("#liveExplainerMasterToggle").addEventListener("click", () => {
+    state.liveExplainerEnabled = !state.liveExplainerEnabled;
+    updateLiveExplainerMasterToggle();
+    const showButton = $("#showLiveExplainer");
+    if (!state.liveExplainerEnabled) {
+      $("#liveExplainer").hidden = true;
+      showButton.hidden = true;
+      showButton.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (state.liveExplainKey && state.layer) {
+      showButton.hidden = true;
+      $("#liveExplainer").hidden = false;
+      showButton.setAttribute("aria-expanded", "true");
+      state.explainerPlacement = null;
+      positionLiveExplainer();
+    }
   });
   $("#resetButton").addEventListener("click", () => { if (state.tour?.running) stopTour(); state.layer ? resetLayer() : goHome(); });
   function toggleSound() {
