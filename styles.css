@@ -511,6 +511,11 @@ body.in-lab .home-screen { display: none; }
 .live-explainer-head > span { font-weight: 600; }
 .live-explainer-head i { display: inline-flex; align-items: center; gap: 5px; color: #abc2c1; font-size: 11px; font-style: normal; }
 .live-explainer-head i b { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(145,208,174,.65); }
+.live-explainer-close { display: grid; place-items: center; flex: 0 0 25px; width: 25px; height: 25px; margin: -2px -3px -2px auto; padding: 0; border: 1px solid rgba(210,223,229,.2); border-radius: 7px; color: #b8c9d1; background: rgba(255,255,255,.04); font: 20px/1 Arial,sans-serif; cursor: pointer; pointer-events: auto; }
+.live-explainer-close:hover { color: #fff; background: rgba(127,201,213,.16); }
+.live-explainer-close:focus-visible, .live-explainer-toggle:focus-visible { outline: 2px solid #a9e0e5; outline-offset: 2px; }
+.live-explainer-toggle { position: absolute; z-index: 6; top: 39px; right: 14px; padding: 7px 11px; border: 1px solid rgba(127,201,213,.38); border-radius: 999px; color: #d8f0ef; background: rgba(7,17,27,.9); box-shadow: 0 5px 18px rgba(0,0,0,.22); font: inherit; font-size: 12px; line-height: 1.3; cursor: pointer; backdrop-filter: blur(8px); }
+.live-explainer-toggle:hover { border-color: rgba(127,201,213,.75); background: rgba(20,47,58,.96); }
 .live-explainer-action { grid-column: 2; grid-row: 2; display: table; max-width: 100%; margin: 0; padding: 4px 9px; border: 1px solid rgba(127,201,213,.22); border-radius: 999px; color: #a9e0e5; background: rgba(127,201,213,.09); font-size: 12px; line-height: 1.4; }
 .live-explainer-message { grid-column: 2; grid-row: 3; margin: 0; padding: 9px 11px; border: 1px solid rgba(127,201,213,.2); border-radius: 5px 12px 12px 12px; color: #f0f5f7; background: linear-gradient(110deg, rgba(27,48,62,.96), rgba(22,40,53,.94)); font-size: 15px; line-height: 1.55; }
 .live-explainer.is-updating .live-explainer-message { animation: explainerMessageIn .24s ease-out; }
@@ -533,6 +538,8 @@ body.in-lab .home-screen { display: none; }
   .live-explainer { width: min(300px, 70%); max-height: 72%; grid-template-columns: 28px minmax(0,1fr); gap: 5px 6px; padding: 8px; overflow-y: auto; }
   .live-explainer-avatar { width: 26px; height: 26px; font-size: 7px; }
   .live-explainer-head { font-size: 12px; gap: 6px; }
+  .live-explainer-close { flex-basis: 23px; width: 23px; height: 23px; }
+  .live-explainer-toggle { top: 33px; right: 10px; padding: 6px 9px; font-size: 11px; }
   .live-explainer-head i { font-size: 9px; }
   .live-explainer-action { font-size: 10px; }
   .live-explainer-message { padding: 7px 8px; font-size: 13px; }

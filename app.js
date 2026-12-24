@@ -290,6 +290,8 @@
     $("#cameraLabel").hidden = true;
     $("#motionProgress").hidden = true;
     $("#liveExplainer").hidden = true;
+    $("#showLiveExplainer").hidden = true;
+    $("#showLiveExplainer").setAttribute("aria-expanded", "false");
     state.liveExplainKey = null;
     $("#actionNote").querySelector("span:last-child").textContent = d.note;
     const legends = {
@@ -336,6 +338,8 @@
     $("#cameraLabel").hidden = true;
     $("#motionProgress").hidden = true;
     $("#liveExplainer").hidden = true;
+    $("#showLiveExplainer").hidden = true;
+    $("#showLiveExplainer").setAttribute("aria-expanded", "false");
     state.liveExplainKey = null;
     state.selectedPart = null;
     if (state.layer === 1) { $("#instructionTool").textContent = "解旋酶"; }
@@ -448,6 +452,8 @@
     $("#motionLabel").textContent = spec.title;
     $("#motionProgress").hidden = false;
     $("#motionFill").style.width = "0%";
+    $("#showLiveExplainer").hidden = true;
+    $("#showLiveExplainer").setAttribute("aria-expanded", "true");
     setOutcome("动态演示",spec.title,spec.caption,spec.title);
     if (key === "fork") { p.opened = true; p.forkProgress = 0; }
     if (key === "copy") { p.copied = true; p.copyProgress = 0; }
@@ -1643,6 +1649,18 @@
   canvas.addEventListener("pointercancel", () => { pointer=null;state.dragging=null;drawScene(performance.now()); });
 
   $("#primaryAction").addEventListener("click", () => { AudioFX.click(); advanceAction(); });
+  $("#dismissLiveExplainer").addEventListener("click", () => {
+    $("#liveExplainer").hidden = true;
+    $("#showLiveExplainer").hidden = false;
+    $("#showLiveExplainer").setAttribute("aria-expanded", "false");
+  });
+  $("#showLiveExplainer").addEventListener("click", () => {
+    $("#showLiveExplainer").hidden = true;
+    $("#liveExplainer").hidden = false;
+    $("#showLiveExplainer").setAttribute("aria-expanded", "true");
+    state.explainerPlacement = null;
+    positionLiveExplainer();
+  });
   $("#resetButton").addEventListener("click", () => { if (state.tour?.running) stopTour(); state.layer ? resetLayer() : goHome(); });
   function toggleSound() {
     const next = !AudioFX.isEnabled();
